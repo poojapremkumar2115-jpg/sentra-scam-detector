@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sentra — Scam Detection Sample Model</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 32px 16px; }
+    .container { max-width: 780px; margin: 0 auto; background: #1e293b; border-radius: 14px; padding: 28px; box-shadow: 0 10px 30px rgba(0,0,0,0.35); }
+    h1 { margin: 0 0 6px; font-size: 1.7rem; color: #38bdf8; }
+    .subtitle { margin: 0 0 20px; color: #94a3b8; font-size: 0.95rem; }
+    textarea { width: 100%; min-height: 115px; padding: 14px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 1rem; resize: vertical; }
+    .samples { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+    .sample-btn { background: #334155; color: #e2e8f0; border: none; padding: 7px 12px; border-radius: 8px; cursor: pointer; font-size: 0.82rem; }
+    .sample-btn:hover { background: #475569; }
+    .analyze-btn { width: 100%; padding: 13px; border: none; border-radius: 10px; background: #0284c7; color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer; }
+    .analyze-btn:hover { background: #0369a1; }
+    .result { margin-top: 24px; padding: 20px; border-radius: 12px; background: #0f172a; border: 1px solid #334155; display: none; }
+    .header-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .badge { padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 0.95rem; }
+    .badge.Scam { background: #ef4444; color: #fff; }
+    .badge.Suspicious { background: #f59e0b; color: #0f172a; }
+    .badge.Safe { background: #22c55e; color: #0f172a; }
+    .bar-bg { width: 100%; height: 10px; background: #334155; border-radius: 999px; margin: 12px 0 18px; overflow: hidden; }
+    .bar-fill { height: 100%; transition: width 0.35s ease; }
+    .section-title { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; margin: 16px 0 6px; }
+    .highlighted-box { padding: 12px; background: #1e293b; border-radius: 8px; line-height: 1.6; }
+    mark { background: #ef4444; color: #fff; padding: 1px 5px; border-radius: 4px; }
+    .chip { display: inline-block; background: #334155; color: #fca5a5; padding: 4px 10px; border-radius: 6px; margin: 4px 6px 0 0; font-size: 0.85rem; }
+    .advice { padding: 12px; border-left: 4px solid #38bdf8; background: #1e293b; border-radius: 6px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Sentra</h1>
+    <p class="subtitle">English & Manglish Scam Detection — Sample Model Demo</p>
+
+    <textarea id="msgInput" placeholder="Paste a suspicious SMS or WhatsApp message (English or Manglish)..."></textarea>
+
+    <div class="samples">
+      <button class="sample-btn" onclick="setSample('Ningalude bank account block aakan pokunnu. Udan thanne KYC update cheyyuka: bit.ly/sbi-kyc')">Manglish KYC Scam</button>
+      <button class="sample-btn" onclick="setSample('Abhinandanangal! Ningalkku 10 laksham roopa lottery adichirikkunnu. Claim cheyyan 500 roopa fee ayakkuka.')">Manglish Lottery Scam</button>
+      <button class="sample-btn" onclick="setSample('India Post: Your parcel could not be delivered. Pay Rs 20 at http://indpost-track.xyz immediately.')">English Parcel Scam</button>
+      <button class="sample-btn" onclick="setSample('Nale ravile 9 manikku college il ethanam, guide meeting undu.')">Manglish Safe</button>
+    </div>
+
+    <button class="analyze-btn" onclick="analyzeMessage()">Analyze Message</button>
+
+    <div id="resultBox" class="result">
+      <div class="header-row">
+        <div><span id="badge" class="badge"></span> &nbsp; <strong id="scamType"></strong></div>
+        <div>Risk Score: <strong id="riskScore"></strong></div>
+      </div>
+      <div class="bar-bg"><div id="barFill" class="bar-fill"></div></div>
+
+      <div class="section-title">Highlighted Message</div>
+      <div id="highlightedMsg" class="highlighted-box"></div>
+
+      <div class="section-title">Flagged Triggers</div>
+      <div id="triggers"></div>
+
+      <div class="section-title">Link Check</div>
+      <div id="linkCheck"></div>
+
+      <div class="section-title">Explanation</div>
+      <p id="explanation" style="margin:4px 0;"></p>
+
+      <div class="section-title">Safety Advice</div>
+      <div id="advice" class="advice"></div>
+    </div>
+  </div>
+
+  <script>
+    function setSample(text) {
+      document.getElementById("msgInput").value = text;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[m]));
+    }
+
+    async function analyzeMessage() {
+      const msg = document.getElementById("msgInput").value.trim();
+      if (!msg) return alert("Please paste a message first.");
+
+      const res = await fetch("/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg })
+      });
+      const data = await res.json();
+
+      document.getElementById("resultBox").style.display = "block";
+      const badge = document.getElementById("badge");
+      badge.textContent = data.classification;
+      badge.className = "badge " + data.classification;
+
+      document.getElementById("scamType").textContent = data.scam_type !== "None" ? `• ${data.scam_type}` : "";
+      document.getElementById("riskScore").textContent = `${data.risk_score}%`;
+
+      const bar = document.getElementById("barFill");
+      bar.style.width = `${data.risk_score}%`;
+      bar.style.background = data.classification === "Scam" ? "#ef4444" : data.classification === "Suspicious" ? "#f59e0b" : "#22c55e";
+
+      // Highlight flagged phrases & URLs in the original message
+      let highlighted = escapeHtml(msg);
+      const toHighlight = [...data.flagged_phrases, ...data.links.map(l => l.url)];
+      toHighlight.forEach(item => {
+        const escaped = item.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        highlighted = highlighted.replace(new RegExp(`(${escaped})`, "gi"), "<mark>$1</mark>");
+      });
+      document.getElementById("highlightedMsg").innerHTML = highlighted;
+
+      document.getElementById("triggers").innerHTML = data.flagged_phrases.length
+        ? data.flagged_phrases.map(p => `<span class="chip">${escapeHtml(p)}</span>`).join("")
+        : "<span style='color:#94a3b8'>None detected</span>";
+
+      document.getElementById("linkCheck").innerHTML = data.links.length
+        ? data.links.map(l => `<div><strong>${escapeHtml(l.url)}</strong> — ${escapeHtml(l.reasons.join("; "))}</div>`).join("")
+        : "<span style='color:#94a3b8'>No links found in message</span>";
+
+      document.getElementById("explanation").textContent = data.explanation;
+      document.getElementById("advice").textContent = data.advice;
+    }
+  </script>
+</body>
+</html>
