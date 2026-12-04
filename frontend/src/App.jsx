@@ -1,0 +1,222 @@
+import { useState } from "react";
+import "./App.css";
+
+const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
+const SAMPLE_MESSAGES = [
+  {
+    label: "Manglish KYC Scam",
+    text: "Ningalude SBI account 24 manikkooril block aakum. Udane PAN & KYC update cheyyuka: bit.ly/sbi-kyc-fix",
+  },
+  {
+    label: "Fake Job Offer",
+    text: "Part-time work from home! Earn Rs 5000 daily by liking YouTube videos. Message on Telegram now.",
+  },
+  {
+    label: "Safe Message",
+    text: "Hey, are we still meeting at the college library at 4 PM for the project discussion?",
+  },
+];
+
+export default function App() {
+  const [mode, setMode] = useState("text"); // "text" | "image"
+  const [message, setMessage] = useState("");
+  const [file, setFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(null);
+
+  const handleFileChange = (e) => {
+    const selected = e.target.files?.[0];
+    if (!selected) return;
+    setFile(selected);
+    setPreviewUrl(URL.createObjectURL(selected));
+    setError("");
+    setResult(null);
+  };
+
+  const handleAnalyze = async (e) => {
+    e.preventDefault();
+    setError("");
+    setResult(null);
+
+    if (mode === "text" && !message.trim()) {
+      setError("Please enter a message to analyze.");
+      return;
+    }
+    if (mode === "image" && !file) {
+      setError("Please upload a screenshot first.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      let response;
+      if (mode === "text") {
+        response = await fetch(`${API_BASE}/predict-text`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message }),
+        });
+      } else {
+        const formData = new FormData();
+        formData.append("file", file);
+        response = await fetch(`${API_BASE}/predict-image`, {
+          method: "POST",
+          body: formData,
+        });
+      }
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || "Analysis failed.");
+      }
+      setResult(data);
+    } catch (err) {
+      setError(
+        err.message === "Failed to fetch"
+          ? "Cannot reach Sentra backend. Make sure FastAPI is running on port 8000."
+          : err.message
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getStatusClass = (classification) => {
+    if (classification === "Scam") return "status-scam";
+    if (classification === "Suspicious") return "status-suspicious";
+    return "status-safe";
+  };
+
+  return (
+    <div className="page">
+      <header className="header">
+        <div className="badge">AI Fraud Shield</div>
+        <h1>Sentra</h1>
+        <p>Instant English &amp; Manglish scam detection for messages and screenshots.</p>
+      </header>
+
+      <main className="card">
+        <div className="tabs">
+          <button
+            type="button"
+            className={mode === "text" ? "tab active" : "tab"}
+            onClick={() => {
+              setMode("text");
+              setError("");
+              setResult(null);
+            }}
+          >
+            Paste Text
+          </button>
+          <button
+            type="button"
+            className={mode === "image" ? "tab active" : "tab"}
+            onClick={() => {
+              setMode("image");
+              setError("");
+              setResult(null);
+            }}
+          >
+            Upload Screenshot (OCR)
+          </button>
+        </div>
+
+        <form onSubmit={handleAnalyze}>
+          {mode === "text" ? (
+            <div className="input-section">
+              <textarea
+                rows={5}
+                placeholder="Paste a suspicious SMS, WhatsApp, or email message (English or Manglish)..."
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+              />
+              <div className="samples">
+                <span>Try a sample:</span>
+                {SAMPLE_MESSAGES.map((s) => (
+                  <button
+                    key={s.label}
+                    type="button"
+                    className="sample-btn"
+                    onClick={() => {
+                      setMessage(s.text);
+                      setError("");
+                      setResult(null);
+                    }}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="input-section">
+              <label className="upload-box">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  hidden
+                />
+                {previewUrl ? (
+                  <img src={previewUrl} alt="Screenshot preview" className="preview-img" />
+                ) : (
+                  <div className="upload-placeholder">
+                    <strong>Click to upload a screenshot</strong>
+                    <span>PNG, JPG, or WEBP</span>
+                  </div>
+                )}
+              </label>
+              {file && <p className="file-name">Selected: {file.name}</p>}
+            </div>
+          )}
+
+          {error && <div className="error-box">{error}</div>}
+
+          <button type="submit" className="analyze-btn" disabled={loading}>
+            {loading ? "Analyzing..." : mode === "text" ? "Analyze Message" : "Scan Screenshot"}
+          </button>
+        </form>
+
+        {result && (
+          <section className={`result-card ${getStatusClass(result.classification)}`}>
+            <div className="result-header">
+              <div>
+                <span className="result-label">Verdict</span>
+                <h2>{result.classification}</h2>
+              </div>
+              <div className="score-pill">{result.risk_score}% Risk</div>
+            </div>
+
+            <div className="meter-track">
+              <div
+                className="meter-fill"
+                style={{ width: `${Math.min(100, Math.max(0, result.risk_score))}%` }}
+              />
+            </div>
+
+            <div className="result-meta">
+              <div>
+                <strong>Category:</strong> {result.scam_type}
+              </div>
+              <div>
+                <strong>Response Time:</strong> {result.latency_ms} ms
+              </div>
+            </div>
+
+            <p className="advice">{result.advice}</p>
+
+            {result.input_type === "ocr" && (
+              <div className="ocr-box">
+                <strong>Extracted OCR Text:</strong>
+                <p>{result.extracted_text}</p>
+              </div>
+            )}
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
