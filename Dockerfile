@@ -1,8 +1,9 @@
 FROM python:3.11-slim
 
-# Install Tesseract OCR engine
+# Install Tesseract OCR engine + Malayalam language pack
 RUN apt-get update && apt-get install -y \
     tesseract-ocr \
+    tesseract-ocr-mal \
     libgl1 \
     && rm -rf /var/lib/apt/lists/*
 

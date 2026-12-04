@@ -49,6 +49,8 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [feedbackSent, setFeedbackSent] = useState(null); // null | "up" | "down"
 
   const handleFileChange = (e) => {
     const selected = e.target.files?.[0];
@@ -63,6 +65,8 @@ export default function App() {
     e.preventDefault();
     setError("");
     setResult(null);
+    setCopied(false);
+    setFeedbackSent(null);
 
     if (mode === "text" && !message.trim()) {
       setError("Please enter a message to analyze.");
@@ -104,6 +108,46 @@ export default function App() {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCopyWarning = async () => {
+    if (!result) return;
+    const flags = result.red_flags?.map((f) => f.phrase).join(", ") || "None";
+    const summary = [
+      `⚠️ Sentra AI Scam Alert`,
+      `Verdict: ${result.classification} (${result.risk_score}% Risk)`,
+      `Category: ${result.scam_type}`,
+      `Red Flags: ${flags}`,
+      `Advice: ${result.advice}`,
+      `— Verified via Sentra AI Fraud Shield`,
+    ].join("\n");
+
+    try {
+      await navigator.clipboard.writeText(summary);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setError("Could not copy to clipboard.");
+    }
+  };
+
+  const handleFeedback = async (isAccurate) => {
+    if (!result || feedbackSent) return;
+    setFeedbackSent(isAccurate ? "up" : "down");
+    try {
+      await fetch(`${API_BASE}/feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: result.extracted_text || message,
+          predicted_label: result.classification,
+          risk_score: result.risk_score,
+          is_accurate: isAccurate,
+        }),
+      });
+    } catch {
+      // Keep UI responsive even if logging fails silently
     }
   };
 
@@ -284,6 +328,39 @@ export default function App() {
                 <p>{result.extracted_text}</p>
               </div>
             )}
+
+            {/* Sprint 6: Shareable Safety Card & Feedback Loop */}
+            <div className="action-bar">
+              <button type="button" className="share-btn" onClick={handleCopyWarning}>
+                {copied ? "✓ Warning Copied!" : "📋 Copy Warning for WhatsApp"}
+              </button>
+
+              <div className="feedback-row">
+                {feedbackSent ? (
+                  <span className="feedback-thanks">Thanks for your feedback!</span>
+                ) : (
+                  <>
+                    <span>Accurate?</span>
+                    <button
+                      type="button"
+                      className="fb-btn"
+                      onClick={() => handleFeedback(true)}
+                      aria-label="Thumbs up"
+                    >
+                      👍
+                    </button>
+                    <button
+                      type="button"
+                      className="fb-btn"
+                      onClick={() => handleFeedback(false)}
+                      aria-label="Thumbs down"
+                    >
+                      👎
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
           </section>
         )}
       </main>

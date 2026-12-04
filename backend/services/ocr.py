@@ -13,7 +13,7 @@ def extract_text_from_image(image_bytes: bytes) -> str:
     # Convert to grayscale and boost contrast for cleaner SMS/WhatsApp screenshot OCR
     gray = ImageOps.grayscale(image)
     gray = ImageOps.autocontrast(gray)
-    text = pytesseract.image_to_string(gray, lang="eng")
+    text = pytesseract.image_to_string(image, lang="eng+mal")
     # Clean up extra blank lines and whitespace
     cleaned = " ".join(text.split())
     return cleaned.strip()

@@ -1,4 +1,6 @@
+import json
 import time
+from datetime import datetime, timezone
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from backend.services.ocr import extract_text_from_image
@@ -9,6 +11,12 @@ router = APIRouter(tags=["Analyze"])
 
 class TextRequest(BaseModel):
     message: str
+
+class FeedbackRequest(BaseModel):
+    message: str
+    predicted_label: str
+    risk_score: float
+    is_accurate: bool
 
 @router.post("/predict-text")
 def analyze_text(req: TextRequest):
@@ -45,3 +53,17 @@ async def analyze_image(file: UploadFile = File(...)):
         **result,
         **explanations,
     }
+
+@router.post("/feedback")
+def submit_feedback(req: FeedbackRequest):
+    entry = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "predicted_label": req.predicted_label,
+        "risk_score": req.risk_score,
+        "is_accurate": req.is_accurate,
+        "message_preview": req.message[:200],
+    }
+    print(f"[SENTRA FEEDBACK] {json.dumps(entry)}")
+    with open("feedback_log.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\n")
+    return {"status": "recorded"}

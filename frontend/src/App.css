@@ -399,3 +399,59 @@ textarea:focus {
   font-size: 0.8rem;
   color: #cbd5e1;
 }
+
+/* Sprint 6: Shareable Warning & Feedback Loop */
+.action-bar {
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.share-btn {
+  background: rgba(56, 189, 248, 0.15);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  padding: 0.45rem 0.85rem;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.share-btn:hover {
+  background: rgba(56, 189, 248, 0.28);
+}
+
+.feedback-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  color: #94a3b8;
+}
+
+.fb-btn {
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 6px;
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: transform 0.15s, border-color 0.15s;
+}
+
+.fb-btn:hover {
+  transform: scale(1.1);
+  border-color: #38bdf8;
+}
+
+.feedback-thanks {
+  color: #4ade80;
+  font-weight: 600;
+}
