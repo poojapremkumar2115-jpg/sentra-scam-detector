@@ -18,6 +18,29 @@ const SAMPLE_MESSAGES = [
   },
 ];
 
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function renderHighlightedText(text, redFlags = []) {
+  if (!text || !redFlags.length) return text;
+  const phrases = redFlags.map((f) => escapeRegex(f.phrase)).filter(Boolean);
+  if (!phrases.length) return text;
+
+  const regex = new RegExp(`(${phrases.join("|")})`, "gi");
+  const parts = text.split(regex);
+
+  return parts.map((part, idx) =>
+    phrases.some((p) => new RegExp(`^${p}$`, "i").test(part)) ? (
+      <mark key={idx} className="flag-highlight">
+        {part}
+      </mark>
+    ) : (
+      <span key={idx}>{part}</span>
+    )
+  );
+}
+
 export default function App() {
   const [mode, setMode] = useState("text"); // "text" | "image"
   const [message, setMessage] = useState("");
@@ -208,7 +231,54 @@ export default function App() {
 
             <p className="advice">{result.advice}</p>
 
-            {result.input_type === "ocr" && (
+            {/* Explainable AI: Highlighted Message & Red-Flag Triggers */}
+            {result.red_flags?.length > 0 && (
+              <div className="xai-box">
+                <strong>Detected Red Flags ({result.red_flags.length}):</strong>
+                <p className="highlighted-text">
+                  {renderHighlightedText(result.extracted_text, result.red_flags)}
+                </p>
+                <div className="flag-list">
+                  {result.red_flags.map((flag, idx) => (
+                    <span key={idx} className="flag-chip">
+                      <span className="flag-phrase">"{flag.phrase}"</span>
+                      <span className="flag-reason">{flag.reason}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* URL Inspector */}
+            {result.urls?.length > 0 && (
+              <div className="xai-box">
+                <strong>URL Inspector ({result.urls.length}):</strong>
+                <div className="url-list">
+                  {result.urls.map((item, idx) => (
+                    <div key={idx} className="url-item">
+                      <div className="url-top">
+                        <code className="url-text">{item.url}</code>
+                        <span
+                          className={`url-badge ${
+                            item.risk === "High" ? "url-high" : "url-caution"
+                          }`}
+                        >
+                          {item.risk} Risk
+                        </span>
+                      </div>
+                      <ul className="url-warnings">
+                        {item.warnings.map((w, wIdx) => (
+                          <li key={wIdx}>{w}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* OCR Text fallback when no red flags were found */}
+            {result.input_type === "ocr" && !result.red_flags?.length && (
               <div className="ocr-box">
                 <strong>Extracted OCR Text:</strong>
                 <p>{result.extracted_text}</p>
