@@ -8,9 +8,15 @@ from pydantic import BaseModel
 router = APIRouter(tags=["Chat"])
 
 
+class ChatMessage(BaseModel):
+    role: str  # "user" | "bot"
+    text: str
+
+
 class ChatRequest(BaseModel):
     message: str
     context: Optional[dict[str, Any]] = None
+    history: list[ChatMessage] = []
 
 
 def build_fallback_reply(user_msg: str, ctx: Optional[dict[str, Any]]) -> str:
@@ -59,7 +65,9 @@ def build_fallback_reply(user_msg: str, ctx: Optional[dict[str, Any]]) -> str:
     )
 
 
-def call_gemini_api(user_msg: str, ctx: Optional[dict[str, Any]]) -> Optional[str]:
+def call_gemini_api(
+    user_msg: str, ctx: Optional[dict[str, Any]], history: list[ChatMessage]
+) -> Optional[str]:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         return None
@@ -67,25 +75,34 @@ def call_gemini_api(user_msg: str, ctx: Optional[dict[str, Any]]) -> Optional[st
     context_summary = (
         f"Latest scan result: {json.dumps(ctx)}" if ctx else "No scan run yet."
     )
-    system_prompt = (
+    system_instruction = (
         "You are Sentra Safety Assistant, a concise, helpful cybersecurity assistant for Indian users "
-        "(fluent in English and Manglish). Keep answers under 4 short sentences or bullet points. "
+        "(fluent in English, Malayalam, and Manglish). Keep answers under 4 short sentences or bullet points. "
         "Mention India's 1930 helpline or Chakshu (sancharsaathi.gov.in/sfc) when relevant.\n"
         f"{context_summary}"
     )
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    # Include the last 6 messages for conversation memory
+    contents = []
+    for item in history[-6:]:
+        role = "model" if item.role == "bot" else "user"
+        contents.append({"role": role, "parts": [{"text": item.text}]})
+    contents.append({"role": "user", "parts": [{"text": user_msg}]})
+
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"gemini-3.8-flash:generateContent?key={api_key}"
+    )
     payload = json.dumps({
-        "contents": [
-            {"role": "user", "parts": [{"text": f"{system_prompt}\n\nUser: {user_msg}"}]}
-        ]
+        "system_instruction": {"parts": [{"text": system_instruction}]},
+        "contents": contents,
     }).encode("utf-8")
 
     req = urllib.request.Request(
         url, data=payload, headers={"Content-Type": "application/json"}, method="POST"
     )
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return data["candidates"][0]["content"]["parts"][0]["text"].strip()
     except Exception:
@@ -97,7 +114,7 @@ def chat_with_assistant(req: ChatRequest):
     if not req.message.strip():
         return {"reply": "Ask me anything about scam safety or your latest scan!"}
 
-    ai_reply = call_gemini_api(req.message, req.context)
+    ai_reply = call_gemini_api(req.message, req.context, req.history)
     if ai_reply:
         return {"reply": ai_reply, "source": "gemini"}
 

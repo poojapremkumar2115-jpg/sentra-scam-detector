@@ -11,6 +11,7 @@ export default function ChatWidget({ result, apiBase }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [slowNotice, setSlowNotice] = useState(false);
   const [messages, setMessages] = useState([
     {
       role: "bot",
@@ -22,9 +23,13 @@ export default function ChatWidget({ result, apiBase }) {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
 
+    const recentHistory = messages.slice(-6);
     setMessages((prev) => [...prev, { role: "user", text: trimmed }]);
     setInput("");
     setSending(true);
+    setSlowNotice(false);
+
+    const slowTimer = setTimeout(() => setSlowNotice(true), 4000);
 
     try {
       const res = await fetch(`${apiBase}/chat`, {
@@ -33,6 +38,7 @@ export default function ChatWidget({ result, apiBase }) {
         body: JSON.stringify({
           message: trimmed,
           context: result || null,
+          history: recentHistory,
         }),
       });
       const data = await res.json();
@@ -46,6 +52,8 @@ export default function ChatWidget({ result, apiBase }) {
         { role: "bot", text: "Cannot reach Sentra backend right now. Please try again." },
       ]);
     } finally {
+      clearTimeout(slowTimer);
+      setSlowNotice(false);
       setSending(false);
     }
   };
@@ -67,7 +75,11 @@ export default function ChatWidget({ result, apiBase }) {
                 {m.text}
               </div>
             ))}
-            {sending && <div className="chat-bubble bot">Typing...</div>}
+            {sending && (
+              <div className="chat-bubble bot">
+                {slowNotice ? "Waking up Sentra's AI server, hang tight..." : "Typing..."}
+              </div>
+            )}
           </div>
 
           <div className="chat-quick">
