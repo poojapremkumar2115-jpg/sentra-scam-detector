@@ -1,3 +1,4 @@
+import ChatWidget from "./ChatWidget";
 import { useState } from "react";
 import "./App.css";
 
@@ -364,6 +365,8 @@ export default function App() {
           </section>
         )}
       </main>
+
+      <ChatWidget result={result} apiBase={API_BASE} />
     </div>
   );
 }
