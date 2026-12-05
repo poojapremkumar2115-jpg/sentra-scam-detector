@@ -90,8 +90,8 @@ def call_gemini_api(
     contents.append({"role": "user", "parts": [{"text": user_msg}]})
 
     url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"gemini-3.8-flash:generateContent?key={api_key}"
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        "gemini-3.8-flash:generateContent"
     )
     payload = json.dumps({
         "system_instruction": {"parts": [{"text": system_instruction}]},
@@ -99,15 +99,21 @@ def call_gemini_api(
     }).encode("utf-8")
 
     req = urllib.request.Request(
-        url, data=payload, headers={"Content-Type": "application/json"}, method="POST"
+        url,
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": api_key,
+        },
+        method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return data["candidates"][0]["content"]["parts"][0]["text"].strip()
-    except Exception:
+    except Exception as e:
+        print("GEMINI API ERROR:", repr(e))
         return None
-
 
 @router.post("/chat")
 def chat_with_assistant(req: ChatRequest):
