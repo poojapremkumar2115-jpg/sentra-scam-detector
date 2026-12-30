@@ -8,6 +8,12 @@ from pydantic import BaseModel
 
 router = APIRouter(tags=["Chat"])
 
+MODELS = [
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-3.8-flash",
+]
+
 
 class ChatMessage(BaseModel):
     role: str  # "user" | "bot"
@@ -100,35 +106,39 @@ def call_gemini_api(
     else:
         contents.append({"role": "user", "parts": [{"text": user_msg}]})
 
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        "gemini-3.8-flash:generateContent"
-    )
     payload = json.dumps({
         "system_instruction": {"parts": [{"text": system_instruction}]},
         "contents": contents,
     }).encode("utf-8")
 
-    req = urllib.request.Request(
-        url,
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "x-goog-api-key": api_key,
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            return data["candidates"][0]["content"]["parts"][0]["text"].strip()
-    except urllib.error.HTTPError as e:
-        err_body = e.read().decode("utf-8", errors="ignore")
-        print(f"GEMINI HTTP ERROR {e.code}: {err_body}", flush=True)
-        return None
-    except Exception as e:
-        print("GEMINI API ERROR:", repr(e), flush=True)
-        return None
+    for model in MODELS:
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model}:generateContent"
+        )
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="ignore")
+            print(f"GEMINI HTTP ERROR ({model}) {e.code}: {err_body}", flush=True)
+            continue
+        except Exception as e:
+            print(f"GEMINI API ERROR ({model}):", repr(e), flush=True)
+            continue
+
+    return None
+
 
 @router.post("/chat")
 def chat_with_assistant(req: ChatRequest):
