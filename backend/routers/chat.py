@@ -1,6 +1,7 @@
 import json
 import os
 import urllib.request
+import urllib.error
 from typing import Any, Optional
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -70,6 +71,7 @@ def call_gemini_api(
 ) -> Optional[str]:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
+        print("GEMINI API ERROR: GEMINI_API_KEY is missing", flush=True)
         return None
 
     context_summary = (
@@ -82,12 +84,21 @@ def call_gemini_api(
         f"{context_summary}"
     )
 
-    # Include the last 6 messages for conversation memory
+    # Build valid alternating history starting with a "user" turn
     contents = []
     for item in history[-6:]:
         role = "model" if item.role == "bot" else "user"
+        if not contents and role == "model":
+            continue  # Skip leading bot welcome message
+        if contents and contents[-1]["role"] == role:
+            continue  # Avoid back-to-back duplicate roles
         contents.append({"role": role, "parts": [{"text": item.text}]})
-    contents.append({"role": "user", "parts": [{"text": user_msg}]})
+
+    # Ensure the final turn is the current user message
+    if contents and contents[-1]["role"] == "user":
+        contents[-1]["parts"][0]["text"] = user_msg
+    else:
+        contents.append({"role": "user", "parts": [{"text": user_msg}]})
 
     url = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -111,8 +122,12 @@ def call_gemini_api(
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore")
+        print(f"GEMINI HTTP ERROR {e.code}: {err_body}", flush=True)
+        return None
     except Exception as e:
-        print("GEMINI API ERROR:", repr(e))
+        print("GEMINI API ERROR:", repr(e), flush=True)
         return None
 
 @router.post("/chat")
