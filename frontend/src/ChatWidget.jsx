@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const QUICK_PROMPTS = [
   "Why was this flagged?",
@@ -6,6 +6,48 @@ const QUICK_PROMPTS = [
   "I sent money via UPI",
   "How to report (1930)",
 ];
+
+function renderInlineFormatting(line) {
+  const tokens = line.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  return tokens.map((token, i) => {
+    if (token.startsWith("**") && token.endsWith("**")) {
+      return <strong key={i}>{token.slice(2, -2)}</strong>;
+    }
+    if (token.startsWith("*") && token.endsWith("*")) {
+      return <em key={i}>{token.slice(1, -1)}</em>;
+    }
+    return <span key={i}>{token}</span>;
+  });
+}
+
+function FormattedMessage({ text }) {
+  const lines = text.split("\n").filter((line) => line.trim() !== "");
+  return (
+    <div style={{ textAlign: "left", lineHeight: 1.45 }}>
+      {lines.map((rawLine, idx) => {
+        const trimmed = rawLine.trim();
+        const isBullet = /^(\*|-|•)\s+/.test(trimmed);
+        const cleanLine = isBullet
+          ? trimmed.replace(/^(\*|-|•)\s+/, "")
+          : trimmed;
+
+        return (
+          <div
+            key={idx}
+            style={{
+              display: isBullet ? "flex" : "block",
+              gap: isBullet ? "6px" : undefined,
+              marginBottom: idx < lines.length - 1 ? "6px" : 0,
+            }}
+          >
+            {isBullet && <span>•</span>}
+            <span>{renderInlineFormatting(cleanLine)}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function ChatWidget({ result, apiBase }) {
   const [open, setOpen] = useState(false);
@@ -18,6 +60,11 @@ export default function ChatWidget({ result, apiBase }) {
       text: "Hi! I'm Sentra's Safety Assistant. Ask me about your scan result or what to do if you've been targeted.",
     },
   ]);
+  const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, sending, open]);
 
   const sendMessage = async (text) => {
     const trimmed = text.trim();
@@ -71,15 +118,20 @@ export default function ChatWidget({ result, apiBase }) {
 
           <div className="chat-messages">
             {messages.map((m, idx) => (
-              <div key={idx} className={`chat-bubble ${m.role}`}>
-                {m.text}
+              <div
+                key={idx}
+                className={`chat-bubble ${m.role}`}
+                style={{ textAlign: "left" }}
+              >
+                {m.role === "bot" ? <FormattedMessage text={m.text} /> : m.text}
               </div>
             ))}
             {sending && (
-              <div className="chat-bubble bot">
+              <div className="chat-bubble bot" style={{ textAlign: "left" }}>
                 {slowNotice ? "Waking up Sentra's AI server, hang tight..." : "Typing..."}
               </div>
             )}
+            <div ref={messagesEndRef} />
           </div>
 
           <div className="chat-quick">

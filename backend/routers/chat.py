@@ -85,23 +85,22 @@ def call_gemini_api(
         f"Latest scan result: {json.dumps(ctx)}" if ctx else "No scan run yet."
     )
     system_instruction = (
-        "You are Sentra Safety Assistant, a concise, helpful cybersecurity assistant for Indian users "
-        "(fluent in English, Malayalam, and Manglish). Keep answers under 4 short sentences or bullet points. "
+        "You are Sentra Safety Assistant, a concise, helpful cybersecurity assistant for Indian users. "
+        "Reply in the exact same language and script the user wrote in (for example, reply in Manglish if they ask in Manglish, Malayalam if in Malayalam, or English if in English). "
+        "Keep answers under 4 short sentences or bullet points. "
         "Mention India's 1930 helpline or Chakshu (sancharsaathi.gov.in/sfc) when relevant.\n"
         f"{context_summary}"
     )
 
-    # Build valid alternating history starting with a "user" turn
     contents = []
     for item in history[-6:]:
         role = "model" if item.role == "bot" else "user"
         if not contents and role == "model":
-            continue  # Skip leading bot welcome message
+            continue
         if contents and contents[-1]["role"] == role:
-            continue  # Avoid back-to-back duplicate roles
+            continue
         contents.append({"role": role, "parts": [{"text": item.text}]})
 
-    # Ensure the final turn is the current user message
     if contents and contents[-1]["role"] == "user":
         contents[-1]["parts"][0]["text"] = user_msg
     else:
