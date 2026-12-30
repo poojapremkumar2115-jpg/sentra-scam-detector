@@ -1,5 +1,6 @@
 import json
 import os
+import time
 import urllib.request
 import urllib.error
 from typing import Any, Optional
@@ -109,6 +110,7 @@ def call_gemini_api(
     payload = json.dumps({
         "system_instruction": {"parts": [{"text": system_instruction}]},
         "contents": contents,
+        "generationConfig": {"maxOutputTokens": 250},
     }).encode("utf-8")
 
     for model in MODELS:
@@ -116,26 +118,30 @@ def call_gemini_api(
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{model}:generateContent"
         )
-        req = urllib.request.Request(
-            url,
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": api_key,
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                return data["candidates"][0]["content"]["parts"][0]["text"].strip()
-        except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="ignore")
-            print(f"GEMINI HTTP ERROR ({model}) {e.code}: {err_body}", flush=True)
-            continue
-        except Exception as e:
-            print(f"GEMINI API ERROR ({model}):", repr(e), flush=True)
-            continue
+        for attempt in range(2):
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "x-goog-api-key": api_key,
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+            except urllib.error.HTTPError as e:
+                err_body = e.read().decode("utf-8", errors="ignore")
+                print(f"GEMINI HTTP ERROR ({model}) {e.code}: {err_body}", flush=True)
+                if e.code == 503 and attempt == 0:
+                    time.sleep(1.5)
+                    continue
+                break
+            except Exception as e:
+                print(f"GEMINI API ERROR ({model}):", repr(e), flush=True)
+                break
 
     return None
 
